@@ -19,7 +19,7 @@ jobs:
       - name: Clean leftover build directory
         run: rm -rf .buildozer
 
-      - name: Build APK with Buildozer Docker
+      - name: Build APK with Buildozer Docker and Aidl setup
         run: |
           docker run --rm \
             --entrypoint /bin/bash \
@@ -28,6 +28,31 @@ jobs:
             kivy/buildozer:latest \
             -c '
               set -e
+              SDK_ROOT="/root/.buildozer/android/platform/android-sdk"
+
+              # Primo avvio per creare le cartelle SDK e accettare le licenze
+              yes | buildozer android debug || true
+
+              SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
+              if [ -n "$SDKMANAGER" ]; then
+                yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+                yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;33.0.2" "platforms;android-34" || true
+              fi
+
+              # Controlla se aidl esiste gia dentro build-tools; se manca, prova a copiarlo o linkarlo
+              AIDL_IN_SDK=$(find "$SDK_ROOT/build-tools" -name "aidl" -type f 2>/dev/null | head -n 1 || true)
+              if [ -z "$AIDL_IN_SDK" ]; then
+                echo "Aidl non trovato in build-tools, cerco aidl nel sistema..."
+                SYS_AIDL=$(find / -name "aidl" -type f 2>/dev/null | head -n 1 || true)
+                BT_DIR=$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1 || true)
+                if [ -n "$SYS_AIDL" ] && [ -n "$BT_DIR" ]; then
+                  cp "$SYS_AIDL" "$BT_DIR/aidl"
+                  chmod +x "$BT_DIR/aidl"
+                  echo "Copiato $SYS_AIDL in $BT_DIR/aidl"
+                fi
+              fi
+
+              # Compilazione finale APK
               yes | buildozer android debug
             '
 
