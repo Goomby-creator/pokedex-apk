@@ -22,10 +22,22 @@ jobs:
       - name: Build APK with Buildozer Docker
         run: |
           docker run --rm \
+            --entrypoint /bin/bash \
             -v "$PWD":/home/user/hostcwd \
             -w /home/user/hostcwd \
             kivy/buildozer:latest \
-            /bin/bash -c 'set -o pipefail; yes | buildozer android debug'
+            -c '
+              set -e
+              SDK_ROOT="/home/user/.buildozer/android/platform/android-sdk"
+              if [ -x "$SDK_ROOT/tools/bin/sdkmanager" ]; then
+                yes | "$SDK_ROOT/tools/bin/sdkmanager" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" "platforms;android-34" || true
+              fi
+              AIDL_PATH=$(find "$SDK_ROOT/build-tools" -name "aidl" -type f 2>/dev/null | head -n 1 || true)
+              if [ -n "$AIDL_PATH" ]; then
+                export PATH="$(dirname "$AIDL_PATH"):$PATH"
+              fi
+              yes | buildozer android debug
+            '
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
